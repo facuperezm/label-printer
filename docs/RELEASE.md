@@ -2,6 +2,8 @@
 
 Necesitás una Mac con macOS 14 o posterior y Swift 6. Usá Xcode o las Command Line Tools de Apple con un SDK que permita compilar para macOS 14. Podés verificar la selección con `xcode-select -p`, `swift --version` y `xcrun --show-sdk-version`. Ejecutá los ejemplos desde la raíz del repositorio.
 
+Para compilar en modo `release` recomendamos Swift 6.4. GitHub Actions usa Xcode 27 porque en Xcode 26.6 observamos un fallo interno de Swift 6.3.3 al optimizar la app. El paquete mantiene macOS 14 como versión mínima de ejecución.
+
 ## Crear el ZIP local
 
 ```sh

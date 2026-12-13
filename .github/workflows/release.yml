@@ -11,7 +11,8 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-26
+    # Swift 6.3.3 de Xcode 26.6 falla al generar código optimizado de LabelStudio.
+    runs-on: xcode-27
     timeout-minutes: 30
     env:
       SIGN_IDENTITY: '-'
