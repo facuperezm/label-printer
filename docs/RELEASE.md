@@ -28,7 +28,7 @@ La versión 1.1.0 ofrece el ZIP de prueba con firma ad hoc. Gatekeeper puede blo
 | `--output-dir DIR` | Cambia la carpeta de salida de la app o del ZIP. Las rutas relativas se toman desde donde ejecutás el comando. |
 | `--scratch-path DIR` | Cambia la carpeta de SwiftPM. Los valores predeterminados son `.build/build-app` y `.build/package-release`. Cada arquitectura tiene una subcarpeta. |
 | `SIGN_IDENTITY` | Variable de entorno con el nombre o la huella de la identidad de firma del llavero. Con `-` o sin valor, usa firma ad hoc. |
-| `SOURCE_DATE_EPOCH` | Variable opcional que fija las fechas del ZIP ad hoc en segundos Unix. El ejemplo de integración continua usa la fecha del commit. |
+| `SOURCE_DATE_EPOCH` | Variable opcional que fija las fechas del ZIP ad hoc en segundos Unix. GitHub Actions usa la fecha del commit. |
 | `--notarize PERFIL` | Sólo para `package-release.sh`. Envía el ZIP de la app firmada a Apple y espera el resultado. |
 | `--notarized` | Sólo para `check-release.sh`. Exige Developer ID, el ticket adjunto y la evaluación de distribución de macOS. |
 
@@ -80,11 +80,11 @@ version="$(plutil -extract CFBundleShortVersionString raw App/Info.plist)"
 
 Si hay problemas, consultá `xcrun notarytool history --keychain-profile label-studio-notary` y `xcrun notarytool log ID_DE_SOLICITUD --keychain-profile label-studio-notary`. Revisá las advertencias antes de distribuir. Apple documenta el [flujo de notarización](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow), el [empaquetado con ditto](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) y el [diagnóstico de Gatekeeper](https://developer.apple.com/forums/thread/706442).
 
-## Código abierto y flujo opcional de GitHub Actions
+## Preparar una versión con GitHub Actions
 
 1. Revisá la [licencia del proyecto](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository) y los derechos sobre íconos, ejemplos y recursos. Verificá los archivos que incluye Git y el historial. Agregar una exclusión a `.gitignore` no quita datos ya versionados.
 2. Actualizá `CFBundleShortVersionString` y `CFBundleVersion` en `App/Info.plist`. Anotá el commit, la versión de Swift, el SDK y la arquitectura para repetir el proceso. Las marcas de tiempo, la versión de las herramientas y la firma pueden cambiar los bytes del ZIP entre compilaciones.
-3. El [ejemplo de GitHub Actions](examples/release.yml) se incluye como documentación y está inactivo. Para habilitarlo en tu propio repositorio, revisalo y guardalo en `.github/workflows/release.yml` con una cuenta autorizada para gestionar flujos de trabajo. Se ejecuta al subir una etiqueta como `v1.1.0` que coincida con la versión de la app o al iniciarlo manualmente desde Actions. Usa permisos de lectura, valida la licencia, corre las pruebas y arma el paquete universal ad hoc sin credenciales de distribución.
+3. Para probar el [flujo de compilación](../.github/workflows/release.yml), abrí **Actions → Label Studio para macOS → Run workflow**, elegí `main` y confirmá con **Run workflow**. También se ejecuta al subir una etiqueta de versión como `v1.1.0` y comprueba que coincida con `CFBundleShortVersionString`. Con permisos de solo lectura, verifica la presencia de la licencia, ejecuta las pruebas y genera el paquete universal con firma ad hoc.
 4. En **Artifacts** de la ejecución podés [descargar el ZIP y el SHA-256](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) con una cuenta que tenga acceso de lectura. El flujo no publica una versión en GitHub Releases.
 5. Compilá desde el mismo commit revisado. En un [borrador de GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) adjuntá el ZIP y su `.sha256`. Indicá los requisitos, la firma y los límites de compatibilidad. Para una descarga con Developer ID, notarizá localmente y comprobá el ticket. Si distribuís un paquete ad hoc de prueba, advertí junto al enlace que macOS puede bloquear la apertura. GitHub ofrece el código fuente de la etiqueta por separado.
 6. Descargá el ZIP publicado, compará su SHA-256 y repetí la verificación del paquete. Diferenciá la presencia de ambas arquitecturas en el ejecutable de haber probado la interfaz en dos Mac físicas.
