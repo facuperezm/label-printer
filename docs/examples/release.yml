@@ -1,0 +1,68 @@
+name: Label Studio para macOS
+
+'on':
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      SIGN_IDENTITY: '-'
+    steps:
+      - name: Obtener el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Revisar herramientas, versión y licencia
+        shell: bash
+        run: |
+          swift --version
+          xcodebuild -version
+          for script in scripts/*.sh; do /bin/bash -n "$script"; done
+          plutil -lint App/Info.plist
+          [[ -s LICENSE && ! -L LICENSE ]] || { echo "Falta LICENSE"; exit 1; }
+          version="$(plutil -extract CFBundleShortVersionString raw App/Info.plist)"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "La etiqueta debe coincidir con la versión de Info.plist."
+            exit 1
+          fi
+
+      - name: Ejecutar pruebas con sesiones simuladas
+        shell: bash
+        run: |
+          unset LABEL_FIXTURES
+          swift test --configuration release --scratch-path .build/ci-tests --disable-netrc --disable-keychain
+
+      - name: Empaquetar y verificar ambas arquitecturas
+        id: package
+        shell: bash
+        run: |
+          output="$(mktemp -d "$RUNNER_TEMP/label-release.XXXXXXXX")"
+          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+          ./scripts/package-release.sh --arch universal --output-dir "$output" --scratch-path .build/ci-release
+          files=("$output"/*.zip)
+          [[ ${#files[@]} == 1 && -s "${files[0]}" && -s "${files[0]}.sha256" ]]
+          (cd "$output" && shasum -a 256 -c *.zip.sha256)
+          printf 'zip=%s\n' "${files[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Adjuntar el ZIP ad hoc
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.package.outputs.zip }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Adjuntar el SHA-256
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.package.outputs.zip }}.sha256
+          archive: false
+          if-no-files-found: error

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="384" viewBox="0 0 448 384"
+     role="img" aria-labelledby="title">
+  <title id="title">Label Studio</title>
+  <path fill="#06384e" transform="translate(-270 -322) rotate(-14 512 512)"
+        d="M306 410Q306 387 329 387H379V564C379 605 354 634 317 648Q306 652 306 640Z
+             M421 401Q421 387 435 387H466V556C466 590 454 613 433 627Q421 635 421 620Z
+             M508 406Q508 387 527 387H610C590 411 582 432 582 468V501C582 556 556 589 521 602Q508 607 508 592Z
+             M625 469C625 417 656 387 708 387H740C720 411 713 432 713 468Q713 491 690 491H625Z"/>
+</svg>
