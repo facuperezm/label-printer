@@ -11,9 +11,16 @@ permissions:
 
 jobs:
   macos:
+    if: github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted && !github.event.forced)
     # Swift 6.3.3 de Xcode 26.6 falla al generar código optimizado de LabelStudio.
     runs-on: xcode-27
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+      commit: ${{ steps.metadata.outputs.commit }}
+      digest: ${{ steps.package.outputs.digest }}
+      zip_id: ${{ steps.zip.outputs.artifact-id }}
+      checksum_id: ${{ steps.checksum.outputs.artifact-id }}
     env:
       SIGN_IDENTITY: '-'
     steps:
@@ -23,6 +30,7 @@ jobs:
           persist-credentials: false
 
       - name: Revisar herramientas, versión y licencia
+        id: metadata
         shell: bash
         run: |
           swift --version
@@ -31,10 +39,12 @@ jobs:
           plutil -lint App/Info.plist
           [[ -s LICENSE && ! -L LICENSE ]] || { echo "Falta LICENSE"; exit 1; }
           version="$(plutil -extract CFBundleShortVersionString raw App/Info.plist)"
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || { echo "Versión inválida"; exit 1; }
           if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
             echo "La etiqueta debe coincidir con la versión de Info.plist."
             exit 1
           fi
+          printf 'version=%s\ncommit=%s\n' "$version" "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Ejecutar pruebas con sesiones simuladas
         shell: bash
@@ -50,11 +60,15 @@ jobs:
           export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
           ./scripts/package-release.sh --arch universal --output-dir "$output" --scratch-path .build/ci-release
           files=("$output"/*.zip)
-          [[ ${#files[@]} == 1 && -s "${files[0]}" && -s "${files[0]}.sha256" ]]
+          [[ ${#files[@]} == 1 && -s "${files[0]}" && -s "${files[0]}.sha256" ]] ||
+            { echo "Se esperaba un único ZIP y su comprobante."; exit 1; }
           (cd "$output" && shasum -a 256 -c *.zip.sha256)
           printf 'zip=%s\n' "${files[0]}" >> "$GITHUB_OUTPUT"
+          read -r digest _ < "${files[0]}.sha256"
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
 
       - name: Adjuntar el ZIP ad hoc
+        id: zip
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ steps.package.outputs.zip }}
@@ -62,8 +76,117 @@ jobs:
           if-no-files-found: error
 
       - name: Adjuntar el SHA-256
+        id: checksum
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ steps.package.outputs.zip }}.sha256
           archive: false
           if-no-files-found: error
+
+  preview:
+    name: Ensayar la publicación
+    if: github.event_name == 'workflow_dispatch'
+    needs: macos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - &download
+        name: Descargar los dos archivos de esta compilación
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.macos.outputs.zip_id }},${{ needs.macos.outputs.checksum_id }}
+          path: dist
+          merge-multiple: true
+          skip-decompress: true
+          digest-mismatch: error
+
+      - &prepare
+        name: Verificar el ZIP y preparar las notas
+        id: prepare
+        shell: bash
+        working-directory: dist
+        env:
+          VERSION: ${{ needs.macos.outputs.version }}
+          DIGEST: ${{ needs.macos.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){0,2}$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]] ||
+            { echo "La versión o el SHA-256 tienen un formato inválido."; exit 1; }
+          zip="LabelStudio-$VERSION-macOS-universal-adhoc.zip"
+          [[ -f "$zip" && -s "$zip" && ! -L "$zip" && -f "$zip.sha256" && -s "$zip.sha256" && ! -L "$zip.sha256" ]] ||
+            { echo "Falta el ZIP o su comprobante, o hay un enlace simbólico."; exit 1; }
+          printf '%s  %s\n' "$DIGEST" "$zip" | cmp - "$zip.sha256"
+          sha256sum -c "$zip.sha256"
+          printf 'zip=%s\n' "$zip" >> "$GITHUB_OUTPUT"
+
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          download="$repo/releases/download/v$VERSION/$zip"
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          **[Descargar Label Studio $VERSION para macOS]($download)** · [SHA-256]($download.sha256)
+
+          Para macOS 14 o posterior, tanto en Apple Silicon como en Intel. Descomprimí el ZIP y copiá **Label Studio** a Aplicaciones.
+
+          > **Firma local ad hoc, sin Developer ID ni notarización de Apple.** macOS puede bloquear la apertura. También podés [compilar la app desde el código fuente]($repo/blob/v$VERSION/docs/RELEASE.md).
+
+          [Guía en español]($repo/blob/v$VERSION/README.md) · [English guide]($repo/blob/v$VERSION/docs/README.en.md) · [Impresoras compatibles]($repo/blob/v$VERSION/docs/COMPATIBILITY.md) · [Cambios]($repo/commits/v$VERSION/)
+
+          Para verificar el ZIP, guardá ambos archivos en la misma carpeta y ejecutá
+
+              shasum -a 256 -c $zip.sha256
+          EOF
+          printf 'Se verificó `%s` con SHA-256 `%s`.\n' "$zip" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publicar en GitHub Releases
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted && !github.event.forced
+    needs: macos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - *download
+      - *prepare
+      - name: Publicar la versión verificada
+        shell: bash
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.macos.outputs.version }}
+          BUILD_COMMIT: ${{ needs.macos.outputs.commit }}
+          ZIP: ${{ steps.prepare.outputs.zip }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          repo="repos/$GITHUB_REPOSITORY"
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == "refs/tags/$tag" && "$BUILD_COMMIT" =~ ^[0-9a-f]{40}$ ]] ||
+            { echo "Solo se publica el commit verificado de una etiqueta nueva."; exit 1; }
+          current="$(gh api "$repo/commits/refs/tags/$tag" --jq '.sha')"
+          [[ "$current" == "$BUILD_COMMIT" ]] || { echo "La etiqueta cambió durante la compilación."; exit 1; }
+
+          # La lista incluye los borradores visibles para el token de publicación.
+          existing="$(gh api --paginate --slurp "$repo/releases?per_page=100" |
+            jq -r --arg tag "$tag" '.[][] | select(.tag_name == $tag) | .draft')"
+          if [[ "$existing" == false ]]; then
+            echo "La versión $tag ya está publicada. Se conservan sus archivos."
+            exit 0
+          elif [[ -n "$existing" ]]; then
+            echo "Ya existe un borrador para $tag. Revisalo antes de reintentar."
+            exit 1
+          fi
+
+          gh release create "$tag" "$ZIP" "$ZIP.sha256" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --target "$BUILD_COMMIT" --title "Label Studio $VERSION para macOS" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+
+          gh api "$repo/releases/tags/$tag" |
+            jq -e --arg zip "$ZIP" --arg sha "$(sha256sum "$ZIP" | cut -d' ' -f1)" \
+              --arg check "$(sha256sum "$ZIP.sha256" | cut -d' ' -f1)" '
+              .draft == false and .prerelease == false and
+              ([.assets[] | select(.state == "uploaded") | {key: .name, value: .digest}] | from_entries) ==
+              {($zip): ("sha256:" + $sha), ($zip + ".sha256"): ("sha256:" + $check)}'
+          printf '[Abrir la versión %s](%s/%s/releases/tag/%s)\n' \
+            "$tag" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"

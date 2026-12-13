@@ -2,11 +2,11 @@
 
 # Label Studio for Mac
 
-[Spanish guide](../README.md) · [Download for macOS](../../../releases/tag/v1.1.0) · [Printer compatibility](COMPATIBILITY.md) · [MIT license](../LICENSE)
+[Spanish guide](../README.md) · [Download the latest version for macOS](../../../releases/latest) · [Printer compatibility](COMPATIBILITY.md) · [MIT license](../LICENSE)
 
 A native, offline editor for monochrome labels. It runs on macOS 14 and later on Apple Silicon or Intel. The interface is in Spanish. This guide includes the menu names to look for.
 
-**Installation.** Download the universal ZIP from Releases, extract it and move Label Studio to Applications. Version 1.1.0 is locally signed (ad hoc). It has no Developer ID signature or Apple notarization. macOS may block a downloaded copy. You can build it on your own Mac using Xcode or the Apple Command Line Tools with Swift 6.
+**Installation.** Download the universal ZIP from Releases, extract it and move Label Studio to Applications. The automated build uses a local (ad hoc) signature. It has no Developer ID signature or Apple notarization. macOS may block a downloaded copy. You can build it on your own Mac using Xcode or the Apple Command Line Tools with Swift 6.
 
 ```sh
 ./scripts/build-app.sh

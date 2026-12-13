@@ -12,7 +12,7 @@ Para compilar en modo `release` recomendamos Swift 6.4. GitHub Actions usa Xcode
 
 El comando genera una app [universal](https://developer.apple.com/documentation/apple-silicon/building-a-universal-macos-binary) para Apple Silicon e Intel. Sin `SIGN_IDENTITY`, la firma es ad hoc y no hace falta una cuenta de Apple. En `dist/` quedan dos archivos, por ejemplo `LabelStudio-1.1.0-macOS-universal-adhoc.zip` y su comprobante `.zip.sha256`. El script no abre la app ni reemplaza `dist/Label Studio.app`.
 
-La versión 1.1.0 ofrece el ZIP de prueba con firma ad hoc. Gatekeeper puede bloquear una app descargada que no esté notarizada. Para uso personal podés compilarla en tu propia Mac. La sección de Developer ID explica cómo preparar una versión notarizada.
+El ZIP que publica GitHub Actions tiene firma ad hoc. Gatekeeper puede bloquear una app descargada que no esté notarizada. Para uso personal podés compilarla en tu propia Mac. La sección de Developer ID explica cómo preparar una versión notarizada.
 
 ## Desarrollo y pruebas
 
@@ -82,11 +82,26 @@ version="$(plutil -extract CFBundleShortVersionString raw App/Info.plist)"
 
 Si hay problemas, consultá `xcrun notarytool history --keychain-profile label-studio-notary` y `xcrun notarytool log ID_DE_SOLICITUD --keychain-profile label-studio-notary`. Revisá las advertencias antes de distribuir. Apple documenta el [flujo de notarización](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow), el [empaquetado con ditto](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) y el [diagnóstico de Gatekeeper](https://developer.apple.com/forums/thread/706442).
 
-## Preparar una versión con GitHub Actions
+## Publicar con GitHub Actions
 
-1. Revisá la [licencia del proyecto](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository) y los derechos sobre íconos, ejemplos y recursos. Verificá los archivos que incluye Git y el historial. Agregar una exclusión a `.gitignore` no quita datos ya versionados.
-2. Actualizá `CFBundleShortVersionString` y `CFBundleVersion` en `App/Info.plist`. Anotá el commit, la versión de Swift, el SDK y la arquitectura para repetir el proceso. Las marcas de tiempo, la versión de las herramientas y la firma pueden cambiar los bytes del ZIP entre compilaciones.
-3. Para probar el [flujo de compilación](../.github/workflows/release.yml), abrí **Actions → Label Studio para macOS → Run workflow**, elegí `main` y confirmá con **Run workflow**. También se ejecuta al subir una etiqueta de versión como `v1.1.0` y comprueba que coincida con `CFBundleShortVersionString`. Con permisos de solo lectura, verifica la presencia de la licencia, ejecuta las pruebas y genera el paquete universal con firma ad hoc.
-4. En **Artifacts** de la ejecución podés [descargar el ZIP y el SHA-256](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) con una cuenta que tenga acceso de lectura. El flujo no publica una versión en GitHub Releases.
-5. Compilá desde el mismo commit revisado. En un [borrador de GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) adjuntá el ZIP y su `.sha256`. Indicá los requisitos, la firma y los límites de compatibilidad. Para una descarga con Developer ID, notarizá localmente y comprobá el ticket. Si distribuís un paquete ad hoc de prueba, advertí junto al enlace que macOS puede bloquear la apertura. GitHub ofrece el código fuente de la etiqueta por separado.
-6. Descargá el ZIP publicado, compará su SHA-256 y repetí la verificación del paquete. Diferenciá la presencia de ambas arquitecturas en el ejecutable de haber probado la interfaz en dos Mac físicas.
+**Subir una etiqueta nueva de versión publica la app** si pasan los controles. Los cambios normales en `main` y las ejecuciones manuales dejan intactas las versiones públicas.
+
+### Ensayar sin publicar
+
+En **Actions → Label Studio para macOS → Run workflow**, elegí la rama o etiqueta y confirmá con **Run workflow**. El [flujo](../.github/workflows/release.yml) ejecuta las pruebas con impresoras simuladas, genera y verifica el paquete universal con firma ad hoc y prepara las notas. Podés [descargar ambos archivos](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) desde **Artifacts**. El ensayo tiene permisos de solo lectura sobre el repositorio.
+
+### Publicar una versión nueva
+
+1. Revisá los archivos y el historial que se van a hacer públicos, la [licencia](../LICENSE) y los derechos sobre íconos, ejemplos y recursos. Una exclusión en `.gitignore` no quita datos ya versionados.
+2. Actualizá `CFBundleShortVersionString` y aumentá `CFBundleVersion` en [Info.plist](../App/Info.plist). Subí el commit revisado y comprobá que sea el que tenés en `HEAD`.
+3. Creá y subí una sola etiqueta con la letra `v` y la versión exacta. Por ejemplo, para `1.1.1` corresponde `v1.1.1`. Desde el árbol limpio de ese commit, ejecutá
+
+```sh
+version="$(plutil -extract CFBundleShortVersionString raw App/Info.plist)" &&
+  git tag "v$version" HEAD &&
+  git push origin "refs/tags/v$version"
+```
+
+Tras las pruebas, solo el trabajo de publicación recibe [permiso de escritura](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idpermissions). Usa el token temporal de GitHub Actions. Verifica de nuevo el SHA-256 y el commit de la etiqueta. [GitHub CLI](https://cli.github.com/manual/gh_release_create) adjunta el ZIP y el comprobante a un borrador y lo publica automáticamente con las instrucciones de instalación. El flujo coteja las dos sumas que devuelve GitHub con los archivos de la compilación. Podés revisar el resultado en la [última versión](../../../releases/latest).
+
+Si la etiqueta cambió o ya hay un borrador, el trabajo se detiene. Revisá el borrador antes de reintentar. Una versión publicada conserva sus archivos aunque repitas la ejecución. Para distribuir una corrección, usá una versión y una etiqueta nuevas. La firma con Developer ID y la notarización siguen siendo independientes del flujo automático.

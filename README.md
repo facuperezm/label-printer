@@ -4,7 +4,7 @@
 
 <p align="center">Diseñá, guardá e imprimí etiquetas en blanco y negro. Funciona localmente, sin cuenta ni suscripción.</p>
 
-<p align="center"><strong><a href="../../releases/download/v1.1.0/LabelStudio-1.1.0-macOS-universal-adhoc.zip">Descargar para macOS</a></strong> · <a href="../../releases/tag/v1.1.0">Versión 1.1.0 y SHA-256</a> · <a href="docs/COMPATIBILITY.md">Ver impresoras</a> · <a href="docs/README.en.md">English guide</a></p>
+<p align="center"><strong><a href="../../releases/latest">Descargar la última versión para macOS</a></strong> · <a href="docs/RELEASE.md#verificar-una-descarga">Verificar el ZIP</a> · <a href="docs/COMPATIBILITY.md">Ver impresoras</a> · <a href="docs/README.en.md">English guide</a></p>
 
 <p align="center"><img src="docs/previews/editor.png" width="900" alt="Editor de Órbita con la biblioteca plegada, texto seleccionado e inspector de capas"></p>
 
@@ -14,7 +14,7 @@
 
 ## Tu primera etiqueta
 
-1. Descomprimí el ZIP, copiá **Label Studio** a Aplicaciones y abrila. Para probar el editor podés dejar la impresora apagada.
+1. En la [última versión](../../releases/latest), descargá el ZIP de **Label Studio** para macOS. Descomprimilo, copiá **Label Studio** a Aplicaciones y abrila. Para probar el editor podés dejar la impresora apagada.
 2. Elegí **Órbita**, **Inventario** o una de las otras cuatro plantillas. La primera edición guarda una copia en **Mis diseños**.
 3. Seleccioná un objeto en el lienzo o en **Capas**. Arrastrá para moverlo, usá las esquinas para cambiar su tamaño o escribí las coordenadas en el inspector.
 4. Elegí **Impresoras y papel** para configurar la salida. La imagen central muestra el mapa de bits final. La cuadrícula y las guías quedan fuera de la impresión.
